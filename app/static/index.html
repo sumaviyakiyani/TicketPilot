@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TicketPilot</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/static/style.css"></head><body>
+<aside class="glass"><h2><i data-lucide="send"></i> TicketPilot</h2><nav>
+<a href="#top"><i data-lucide="layout-dashboard"></i>Dashboard</a><a href="#assistant"><i data-lucide="bot"></i>AI Assistant</a><a href="#orders"><i data-lucide="package-search"></i>Order Lookup</a><a href="#activity"><i data-lucide="history"></i>Activity History</a><a href="#about"><i data-lucide="info"></i>About Project</a></nav><b class="badge">Week 1 Milestone</b></aside>
+<main id="top"><header class="glass"><strong>Dashboard</strong><span id="backend">Checking backend</span><span id="ai">Checking AI</span><span id="model"></span><i data-lucide="circle-user-round" aria-label="Guest profile"></i></header>
+<section class="hero"><div><h1>Your Intelligent Order Support Assistant</h1><p>Meet your AI-powered support agent. Ask anything about your orders and get instant, accurate answers.</p><a class="btn" href="#assistant" onclick="input.focus()">Start chatting</a></div><div class="orb" aria-hidden="true"><i></i></div></section>
+<section id="stats" class="grid"></section>
+<div class="split"><section id="assistant" class="glass"><h3>AI Assistant</h3><div id="chat" aria-live="polite"></div><div id="suggest"></div>
+<form id="form"><input id="input" maxlength="500" placeholder="Where is my order A123?" aria-label="Message"><button class="btn">Send</button><button type="button" id="clear">Clear conversation</button></form></section>
+<section id="activity" class="glass"><h3>Tool execution</h3><div id="log"><p>Tool calls appear here after you ask about an order.</p></div></section></div>
+<section id="orders"><h3>Demo orders</h3><input id="search" placeholder="Filter by order ID" aria-label="Filter orders"><div id="cards" class="grid"></div></section>
+<section id="about" class="glass"><h3>About</h3><p>The model chooses when to call lookup_order_status; Python runs it and the model answers from the result.</p></section>
+<footer>Built with Python, FastAPI, Groq &amp; Real LLM Tool Calling<br>SkillMe AI Engineer Internship — Week 1</footer></main>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script><script src="/static/script.js"></script></body></html>
