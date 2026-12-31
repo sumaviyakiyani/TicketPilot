@@ -1,0 +1,7 @@
+Demo Company Cancellation Policy
+
+An order may be cancelled only while it is Pending or Processing and before a shipping label has been created. Once the order has shipped, cancellation is no longer available through this policy.
+
+Customers requesting cancellation should contact support with the order ID. A support agent must confirm the order state before cancellation. The demo company does not promise that a cancellation can be completed.
+
+If a cancellation is approved, the refund is returned to the original payment method and may appear within 5 to 10 business days after approval. A cancellation request does not itself create a refund.
