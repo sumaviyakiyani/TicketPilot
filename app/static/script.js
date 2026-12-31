@@ -23,6 +23,7 @@ $('triageRun').onclick=async()=>{const box=$('triageOutput'),btn=$('triageRun');
   rows.forEach(r=>{const d=el('details','','card',box);d.open=false;el('summary',r.ticket_id+' — '+r.subject+' ['+(r.suggested_category||'no category')+']','',d);
    el('pre','Tools: '+r.tool_calls.map(c=>c.name+' '+JSON.stringify(c.arguments)).join('\n'),'',d);
    el('pre','Results: '+JSON.stringify(r.tool_results,null,2),'',d);
+   el('pre','Policy evidence: '+JSON.stringify(r.policy_evidence,null,2),'',d);
    el('pre','Draft: '+r.final_drafted_reply,'',d)})}
  catch(e){box.textContent=e.message}finally{btn.disabled=false}};
 ['Where is my order A123?','Has order B456 been delivered?',"What's the status of order C789?",'Can you check order D101?'].forEach(q=>el('button',q,'',$('suggest')).onclick=()=>send(q));

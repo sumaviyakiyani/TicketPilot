@@ -1,0 +1,14 @@
+[
+  {"ticket_id": "TP-1001", "subject": "Duplicate charge and refund request", "body": "I was charged twice for order A123. Please refund the duplicate charge.", "customer_email": "ayesha.khan@example.com", "order_id": "A123"},
+  {"ticket_id": "TP-1002", "subject": "Where is my keyboard?", "body": "My order B456 was supposed to arrive last week. Can you track the shipping status?", "customer_email": "bilal.ahmed@example.com", "order_id": "B456"},
+  {"ticket_id": "TP-1003", "subject": "TicketPilot app crashes on login", "body": "The app crashes every time I try to log in after entering my password.", "customer_email": "sara.malik@example.com"},
+  {"ticket_id": "TP-1004", "subject": "Wrong item received", "body": "The package for order C789 contained a USB cable instead of the smart watch.", "customer_email": "hamza.ali@example.com", "order_id": "C789"},
+  {"ticket_id": "TP-1005", "subject": "Refund not received", "body": "My return for order F303 was accepted, but the refund has not appeared on my card.", "customer_email": "usman.tariq@example.com", "order_id": "F303"},
+  {"ticket_id": "TP-1006", "subject": "Cannot log in to account", "body": "I get an authentication error whenever I log in from Chrome.", "customer_email": "noor.fatima@example.com"},
+  {"ticket_id": "TP-1007", "subject": "Order package is missing", "body": "Tracking for order D101 says delivered, but my package has not arrived.", "customer_email": "omar.riaz@example.com", "order_id": "D101"},
+  {"ticket_id": "TP-1008", "subject": "Invoice tax is incorrect", "body": "The tax on my latest invoice seems higher than expected. Please explain the charge.", "customer_email": "hira.saeed@example.com"},
+  {"ticket_id": "TP-1009", "subject": "Change delivery address", "body": "Can I change the shipping address for order E202 before it leaves the warehouse?", "customer_email": "danish.rahman@example.com", "order_id": "E202"},
+  {"ticket_id": "TP-1010", "subject": "Add dark mode", "body": "Could you add a dark mode option to the dashboard? It would help at night.", "customer_email": "mariam.javed@example.com"},
+  {"ticket_id": "TP-1011", "subject": "Refund for unknown order", "body": "I want a refund for order Z999, but I cannot find it in my account.", "customer_email": "taha.khan@example.com", "order_id": "Z999"},
+  {"ticket_id": "TP-1012", "subject": "Delete my account", "body": "Please delete my account and personal data after my current subscription ends.", "customer_email": "zainab.mir@example.com"}
+]

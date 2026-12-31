@@ -27,6 +27,7 @@ def triage_ticket(ticket, client, model):
     return {"ticket_id": ticket["ticket_id"], "subject": ticket["subject"],
             "suggested_category": category, "tool_calls": result["tool_calls"],
             "tool_results": result["tool_results"], "final_drafted_reply": result["final_answer"],
+            "policy_evidence": result["policy_evidence"],
             "safety_cap_reached": result.get("safety_cap_reached", False)}
 
 def run_all(client, model):

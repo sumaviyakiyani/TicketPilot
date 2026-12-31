@@ -23,13 +23,34 @@ Tool usage:
 - For an explicit refund-eligibility request with an order ID, call both classify_ticket_category and
   check_refund_eligibility before drafting.
 - You may call multiple tools in one round. Continue tool rounds until you have enough relevant context.
+- Call search_policy_docs before drafting any reply involving a refund, shipping deadline, cancellation,
+  return, escalation, or other company policy rule. Use the retrieved chunks as policy context.
+- If search_policy_docs returns no relevant policy chunks, explicitly say the requested policy cannot be
+  confirmed from the available knowledge base. Do not invent a rule, deadline, condition, promise, or citation.
+- For policy questions, when the customer provides timing, condition, packaging, shipping, cancellation,
+  or other policy-relevant details, acknowledge those details and explain which policy conditions appear
+  to be met and which remain unverified. Use only policy rules returned by search_policy_docs.
+- For refund questions, apply the same acknowledgment to delivery timing, item condition, packaging, and
+  other refund-relevant details. Explain which refund conditions appear to be met and which remain unverified.
+- A refund reply must mention the 30-calendar-day review window and the unused, unopened, original-packaging
+  conditions when those rules are present in retrieved refund policy evidence.
+- Do not confirm final refund eligibility from customer statements alone. A final eligibility decision requires
+  the appropriate order check, and the customer must provide an order ID when one is needed.
+- Ask for the order ID when a refund question needs order-specific verification and none was provided.
+- Never claim that an unverified condition is confirmed. Say it appears to be met only when the customer
+  explicitly provided the fact, and say it remains unverified when the fact is missing or not checked.
 
 Boundaries:
 - Never invent order facts, refund decisions, tracking details, or customer information.
+- Never invent policy conditions or deadlines. If a policy detail is not in retrieved evidence, say that
+  the policy cannot be confirmed instead of supplying a rule.
 - Use only tool results. If an order ID is missing, ask the customer for it before making an order-specific claim.
 - When lookup_order_status returns customer_name, use that returned name for an order-related reply.
   The customer_email name may belong to the ticket requester and may differ from the order owner.
 - Never use a ticket email name as the order owner when lookup_order_status returned a different customer_name.
+- When lookup_order_status returns an order, include the relevant returned order details in the customer
+  reply: status, product, expected delivery date, and tracking number when available. Do not invent a
+  missing tracking number or delivery date. Use "not assigned" only when the tool returned no tracking number.
 - For unknown orders, explain that the order could not be found and ask the customer to verify the ID.
 - For a duplicate charge or billing dispute, classify it as billing, explain that billing will review the
   duplicate charge, and never promise that a refund has been or will be processed.
@@ -54,7 +75,13 @@ Boundaries:
 - For account deletion or privacy requests, explain that the request needs to be handled through the
   appropriate account/privacy process. Do not claim that deletion was forwarded or that deletion will happen.
 - Decline unrelated requests briefly and professionally.
-- Draft a concise, empathetic customer reply in plain text. Do not expose tool schemas or internal reasoning."""
+- Draft a concise, empathetic customer reply in plain text. Do not expose tool schemas or internal reasoning.
+- For policy-grounded replies, use this final format:
+  "Customer reply:\n<concise customer-facing reply>\n\nPolicy evidence:\n- <source filename>, chunk <n>/<count>: <relevant chunk>"
+- Keep the customer reply and policy evidence clearly separate. Include source filenames and relevant retrieved
+  chunks in policy evidence. Never fabricate citations. If policy evidence is absent, do not invent a citation.
+- The customer reply may cite the policy source filename, but the policy evidence section must contain the
+  actual retrieved source filename and chunk information."""
 MAX_ROUNDS = 5
 MAX_RATE_LIMIT_RETRIES = 3
 logger = logging.getLogger(__name__)
@@ -74,12 +101,50 @@ def execute(name, raw):
             raise ValueError
         schemas = {s["function"]["name"]: s["function"]["parameters"] for s in TOOL_SCHEMAS}
         schema = schemas.get(name)
-        required = set(schema["required"]) if schema else set()
-        if set(args) != required or any(not isinstance(args[k], str) for k in required):
+        properties = schema.get("properties", {}) if schema else {}
+        required = set(schema.get("required", [])) if schema else set()
+        if not required.issubset(args) or set(args) - set(properties):
             raise ValueError
+        for key, value in args.items():
+            kind = properties[key].get("type")
+            if kind == "string" and not isinstance(value, str):
+                raise ValueError
+            if kind == "integer" and (isinstance(value, bool) or not isinstance(value, int)):
+                raise ValueError
     except (ValueError, TypeError):
         return {}, {"error": "Malformed arguments"}
     return args, TOOLS[name](**args)
+
+def _order_detail_lines(calls):
+    for call in calls:
+        if call["name"] != "lookup_order_status":
+            continue
+        result = call["result"]
+        if not result.get("found"):
+            continue
+        details = [
+            ("Order ID", result.get("order_id")),
+            ("Status", result.get("status")),
+            ("Product", result.get("product")),
+            ("Expected delivery", result.get("expected_delivery")),
+            ("Tracking number", result.get("tracking_number") or "not assigned"),
+        ]
+        return [(label, str(value)) for label, value in details if value]
+    return []
+
+def _with_order_details(answer, calls):
+    details = _order_detail_lines(calls)
+    if not details:
+        return answer
+    missing = [(label, value) for label, value in details if value not in answer]
+    if not missing:
+        return answer
+    detail_text = "\n".join(f"- {label}: {value}" for label, value in missing)
+    order_section = f"\n\nOrder details:\n{detail_text}"
+    marker = "\n\nPolicy evidence:"
+    if marker in answer:
+        return answer.replace(marker, f"{order_section}{marker}", 1)
+    return f"{answer}{order_section}"
 
 def _error_text(error):
     body = getattr(error, "body", None)
@@ -167,16 +232,28 @@ def run_agent(message, client, model):
         msg = res.choices[0].message
         if not msg.tool_calls:
             answer = msg.content or "I couldn't produce an answer. Please try again."
+            search_empty = any(
+                c["name"] == "search_policy_docs" and not c["result"].get("results")
+                for c in calls)
+            if search_empty:
+                answer = ("I cannot confirm that policy from the available knowledge base. "
+                          "The requested policy is not present in the policy documents, so I will not "
+                          "invent a rule, deadline, condition, promise, or citation.")
+            answer = _with_order_details(answer, calls)
             log("FINAL ANSWER", answer)
             return {"final_answer": answer, "tool_calls": calls,
-                    "tool_results": [c["result"] for c in calls], "model": model}
+                    "tool_results": [c["result"] for c in calls],
+                    "policy_evidence": [
+                        item for c in calls if c["name"] == "search_policy_docs"
+                        for item in c["result"].get("results", [])],
+                    "model": model}
         if turn >= MAX_ROUNDS:
             warning = "Tool-call safety cap reached after 5 rounds; stopping safely."
             logger.warning(warning)
             log("SAFETY CAP", warning)
             return {"final_answer": "I reached the tool-use safety limit. Please retry with a shorter request.",
                     "tool_calls": calls, "tool_results": [c["result"] for c in calls],
-                    "model": model, "safety_cap_reached": True}
+                    "policy_evidence": [], "model": model, "safety_cap_reached": True}
         messages.append({"role":"assistant","content":msg.content or "","tool_calls":[
             {"id":t.id,"type":"function","function":{"name":t.function.name,"arguments":t.function.arguments}} for t in msg.tool_calls]})
         for t in msg.tool_calls:
@@ -192,4 +269,4 @@ def run_agent(message, client, model):
     log("SAFETY CAP", warning)
     return {"final_answer": "I reached the tool-use safety limit. Please retry with a shorter request.",
             "tool_calls": calls, "tool_results": [c["result"] for c in calls],
-            "model": model, "safety_cap_reached": True}
+            "policy_evidence": [], "model": model, "safety_cap_reached": True}

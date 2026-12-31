@@ -23,7 +23,12 @@ def test_unknown_refund_order():
     assert result["eligible"] is False and "Unknown order ID" in result["reason"]
 def test_all_tool_schemas():
     assert {s["function"]["name"] for s in TOOL_SCHEMAS} == {
-        "lookup_order_status", "classify_ticket_category", "check_refund_eligibility"}
+        "lookup_order_status", "classify_ticket_category", "check_refund_eligibility",
+        "search_policy_docs"}
+def test_policy_schema():
+    policy = next(s for s in TOOL_SCHEMAS if s["function"]["name"] == "search_policy_docs")
+    assert policy["function"]["parameters"]["required"] == ["query"]
+    assert policy["function"]["parameters"]["properties"]["top_k"]["type"] == "integer"
 def test_order_owner_names():
     assert look("C789")["customer_name"] == "Sara Malik"
     assert look("D101")["customer_name"] == "Hamza Ali"

@@ -1,0 +1,7 @@
+Demo Company Shipping Policy
+
+Standard processing takes 3 to 5 business days after an order is placed. Standard transit takes an additional 5 to 7 business days after processing. The estimated delivery window is therefore 8 to 12 business days after the order date, excluding weekends and public holidays.
+
+An order address can only be changed before the order is shipped. Once tracking shows the order has shipped, the address cannot be changed through this demo policy. A customer should contact support for confirmation before any address change is promised.
+
+If tracking has not updated for 5 business days, the customer should contact support for a tracking review. A package is considered lost only after 10 business days past the estimated delivery date and after a carrier trace is completed. This policy does not promise an automatic replacement.

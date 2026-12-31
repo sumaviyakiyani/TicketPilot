@@ -1,28 +1,94 @@
-# TicketPilot — Week 2 Multi-Tool Triage Agent
+# TicketPilot — Week 3 RAG Policy-Grounded Replies
 
-TicketPilot preserves the Week 1 order-support chat and adds a Week 2 support-ticket triage agent. The FastAPI backend uses the existing Groq SDK/model, genuine multi-turn tool calling, fake support tickets, and a five-round tool safety cap.
+TicketPilot is a FastAPI support assistant that preserves the Week 1 order lookup and Week 2 multi-tool triage agent. Week 3 adds retrieval-augmented generation (RAG) over a local demo company policy knowledge base.
 
-## Architecture
+The existing Groq model/environment configuration is unchanged. `GROQ_MODEL` still defaults to `openai/gpt-oss-120b`.
+
+## Week 3 architecture
 
 ```text
-Browser / Week 2 triage panel
+Customer ticket / chat message
   -> FastAPI /chat or /triage/all
-  -> Groq chat.completions.create with 3 tool schemas
-  -> model requests classify_ticket_category / lookup_order_status / check_refund_eligibility
-  -> Python executes tool and returns JSON
-  -> model receives tool result and continues
-  -> final customer reply
+  -> Groq chat.completions.create with 4 tool schemas
+  -> model can call classify_ticket_category / lookup_order_status
+     / check_refund_eligibility / search_policy_docs
+  -> Python executes tools
+  -> policy search chunks text, embeds query/chunks, cosine-ranks chunks
+  -> retrieved source filename/chunk/text is returned to Groq
+  -> model drafts a reply with separate Policy evidence
+  -> final answer and policy_evidence are returned
 ```
 
-Week 1 files remain in place: `app/main.py`, `app/agent.py`, `app/tools.py`, `app/database.py`, `app/config.py`, `app/static/*`, and tests. Week 2 adds `tickets.json`, refund fake data, classification/refund tools, a runner, `/tickets`, `/triage/all`, and a frontend triage panel.
+The existing five-round tool safety cap and multi-tool loop remain in place. The model is instructed to call `search_policy_docs` before drafting replies involving refunds, shipping deadlines, cancellations, returns, escalation, or other policy claims.
 
-## Tools
+## Policy knowledge base
 
-- `classify_ticket_category(text)` — keyword rules return `billing`, `shipping`, `bug`, or `other`, plus matched keywords and reason.
-- `check_refund_eligibility(order_id)` — checks fictional order data and returns eligible/ineligible with a clear reason.
-- `lookup_order_status(order_id)` — preserves the Week 1 order lookup.
+`policies/` contains five fictional demo-company documents:
 
-The system prompt requires classification for every ticket, order lookup for status questions, and both classification and refund eligibility for refund requests with an order ID. It requires gathering relevant context before drafting, prohibits inventing facts, and asks for missing order IDs.
+- `refund_policy.txt` — 30-day standard refund window, unopened condition, approval, original payment method, duplicate-charge boundary, and 5–10 business-day estimate.
+- `shipping_policy.txt` — 3–5 business-day processing, 5–7 transit, 8–12 delivery estimate, address-change boundary, tracking review, and lost-package rule.
+- `cancellation_policy.txt` — Pending/Processing cancellation before shipment, approval, and refund timing.
+- `return_policy.txt` — 30-day standard return, unopened/original packaging condition, approval, labels, shipping cost, and inspection.
+- `escalation_policy.txt` — human escalation, safety/fraud routing, 2-business-day review, and cannot-confirm behavior.
+
+These are realistic demonstration rules only. They are not SkillMe policies or any real company's policies.
+
+## Chunking and embedding cache
+
+`app/policy_rag.py` implements `chunk_text()`:
+
+- Paragraphs are split into sentences.
+- Sentences are accumulated to a maximum of 900 characters.
+- A 100-character overlap is retained between chunks.
+- Long sentences are split safely.
+
+Each chunk receives a genuine dense semantic embedding from `sentence-transformers`:
+
+- Model: `all-MiniLM-L6-v2`.
+- Output: 384-dimensional dense vector.
+- `normalize_embeddings=True` produces unit-length vectors for cosine similarity.
+- The model is loaded lazily once per Python process and reused.
+- The embedding model is separate from the Groq chat model.
+- On first use, sentence-transformers downloads the model files from Hugging Face unless they are already cached.
+- If the dependency or model files are unavailable, the application raises a clear `EmbeddingModelError`.
+
+The cache is `app/policy_embeddings.json`, with cache version 2. The cache key remains `sha256(chunk_text)`. If a chunk is unchanged, its cached semantic vector is reused. Changed chunks receive a new SHA-256 key and new embedding. Cache version 2 invalidates the older hashed-vector cache because those vectors are not semantic. The cache is loaded on search and unchanged vectors are not regenerated on every application run.
+
+## Retrieval tool workflow
+
+`search_policy_docs(query: str, top_k: int = 3)`:
+
+1. Validates the query and positive integer `top_k`.
+2. Embeds the query with `all-MiniLM-L6-v2`.
+3. Computes cosine similarity against every policy chunk.
+4. Keeps chunks at or above the 0.45 semantic relevance threshold.
+5. Sorts descending by cosine similarity and returns up to `top_k`.
+6. Returns `source`, `chunk_index`, `chunk_count`, chunk text, and similarity.
+7. Safely returns an empty result and honest message for empty/irrelevant queries.
+
+The tool schema is added to `TOOL_SCHEMAS`, dispatch is added to `TOOLS`, and `execute()` validates optional integer `top_k` alongside existing string arguments.
+
+## Grounding and citations
+
+The system prompt requires policy retrieval before policy-related drafting. Retrieved content is sent back to Groq as a tool result and becomes model context.
+
+For refund questions, the model is instructed to acknowledge customer-provided delivery timing,
+item-condition, and packaging facts; explain which conditions appear to be met; and identify which
+conditions remain unverified. The 30-calendar-day review window and unused/unopened/original-packaging
+conditions are used only when present in retrieved refund evidence. Final eligibility is not confirmed
+from customer statements alone. An order ID is requested when order-specific verification is needed.
+
+Final answers use:
+
+```text
+Customer reply:
+<customer-facing reply>
+
+Policy evidence:
+- <source filename>, chunk <n>/<count>: <retrieved chunk>
+```
+
+This keeps evidence separate from the customer-facing reply. Citations are generated only from actual retrieval results. If no relevant chunk exists, the agent says the requested policy cannot be confirmed and does not invent a rule, deadline, condition, promise, or citation.
 
 ## Setup (Git Bash)
 
@@ -34,100 +100,103 @@ python -m pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Create a key at `console.groq.com`, then edit `.env` and set `GROQ_API_KEY=`. Keep `GROQ_MODEL=openai/gpt-oss-120b` or use another Groq model. `.env` is private and ignored by Git.
+Edit `.env`:
 
-## Run Week 1 and Week 2
+```text
+GROQ_API_KEY=your_key
+GROQ_MODEL=openai/gpt-oss-120b
+```
+
+Install `sentence-transformers==3.4.1` from `requirements.txt`. This dependency installs the transformer/torch stack required for the local embedding model.
+
+The first policy search downloads `all-MiniLM-L6-v2` if it is not already cached. Internet access or an existing Hugging Face model cache is required for that first download. Subsequent runs reuse the cached model files and the JSON embedding cache.
+
+## Run
 
 ```bash
 source .venv/Scripts/activate
 python -m uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000`. Week 1 chat remains at the top; Week 2 triage panel is in the `Week 2 Triage` section. Click `Run all 12 tickets`.
+Open `http://127.0.0.1:8000`. The Week 2 triage panel remains available and now displays policy evidence for policy-grounded tickets.
 
-Run all 12 in the terminal:
+Run all 12 sample tickets in the terminal:
 
 ```bash
 source .venv/Scripts/activate
 python -m app.week2_runner
 ```
 
-The runner prints JSON containing ticket ID, subject, suggested category, tool calls and arguments, tool results, and final drafted reply.
+The runner prints ticket category, tool calls, tool results, final drafted reply, and `policy_evidence`.
+
+An offline deterministic demonstration can run the agent dispatch against three existing policy-related tickets
+without using the Groq API:
+
+```bash
+python -m app.week3_demo
+```
+
+It executes actual `search_policy_docs` retrieval for TP-1001, TP-1002, and TP-1009, then prints tool order,
+retrieved policy evidence, citations, and a sample grounded reply. It is a demonstration only; the live Groq
+batch requires a valid `GROQ_API_KEY`.
 
 ## Tests
+
+Complete suite:
 
 ```bash
 source .venv/Scripts/activate
 python -m pytest
 ```
 
-Targeted Week 2 tests:
+Targeted RAG tests:
 
 ```bash
-python -m pytest tests/test_tools.py tests/test_agent.py -v
+python -m pytest tests/test_rag.py tests/test_tools.py tests/test_agent.py -v
 ```
 
-Tests cover both new tools, classification, refund eligibility, unknown orders, multi-tool execution, and safety-cap behavior.
+RAG tests cover chunking, cache reuse, cosine similarity, retrieval, source attribution, policy retrieval before drafting, unknown-policy cannot-confirm behavior, and Week 2 agent/tool regressions.
 
-## Example output
+## Sample output
 
 ```json
 {
-  "ticket_id": "TP-1001",
-  "subject": "Duplicate charge and refund request",
-  "suggested_category": "billing",
+  "ticket_id": "TP-1002",
+  "subject": "Where is my keyboard?",
   "tool_calls": [
     {"name": "classify_ticket_category", "arguments": {"text": "..."}},
-    {"name": "check_refund_eligibility", "arguments": {"order_id": "A123"}}
+    {"name": "lookup_order_status", "arguments": {"order_id": "B456"}},
+    {"name": "search_policy_docs", "arguments": {"query": "shipping deadline tracking delay delivery estimate", "top_k": 3}}
   ],
-  "tool_results": [
-    {"category": "billing", "matched_keywords": ["refund", "charge", "duplicate"]},
-    {"eligible": true, "order_id": "A123", "reason": "Delivered 12 days ago..."}
+  "policy_evidence": [
+    {
+      "source": "shipping_policy.txt",
+      "chunk_index": 1,
+      "chunk_count": 3,
+      "text": "Standard processing takes...",
+      "similarity": 0.42
+    }
   ],
-  "final_drafted_reply": "Hello..., I understand the concern..."
+  "final_drafted_reply": "Customer reply:\n...\n\nPolicy evidence:\n- shipping_policy.txt, chunk 1/3: Standard processing takes..."
 }
 ```
 
-The exact model wording varies.
+Exact tool calls and model wording vary. The live Week 3 sample run must be inspected for at least three refund/shipping/policy-related tickets.
 
-## Verify every Week 2 requirement
-
-```bash
-# 1. Fake tickets
-python -c "import json; d=json.load(open('tickets.json')); print(len(d)); print(d[0])"
-
-# 2-3. New tools and system prompt
-python -c "from app.tools import classify_ticket_category,check_refund_eligibility; print(classify_ticket_category('duplicate charge')); print(check_refund_eligibility('A123'))"
-grep -n "You are TicketPilot" app/agent.py
-
-# 4-5. Genuine loop, multiple tools, five-round cap
-python -m pytest tests/test_agent.py -v
-
-# 6-7. Run all 12; refund ticket uses both tools
-python -m app.week2_runner > week2_output.json
-python -c "import json; d=json.load(open('week2_output.json')); print(len(d)); print([x['ticket_id'] for x in d]); r=next(x for x in d if x['ticket_id']=='TP-1001'); print([c['name'] for c in r['tool_calls']])"
-
-# 8. Unknown order and safety behavior
-python -m pytest tests/test_tools.py tests/test_agent.py -v
-
-# 9. Manual review: inspect all outputs and category decisions
-cat week2_output.json
-
-# 10. README and setup are this file
-grep -n "Week 2\|Run all 12\|Architecture\|Example output" README.md
-
-# 11. .env remains private and ignored
-git check-ignore -v .env
-git status --ignored --short | grep -E "(^!! |^!!$).*\\.env($|/)"
-```
-
-For browser display, run the server and click `Run all 12 tickets`. For API display:
+## Exact Git Bash commands
 
 ```bash
-curl -s -X POST http://127.0.0.1:8000/triage/all | python -m json.tool
-curl -s http://127.0.0.1:8000/tickets | python -m json.tool
+cd "/d/SKILLME TASKS/TicketPilot/TicketPilot"
+source .venv/Scripts/activate
+python -m uvicorn app.main:app --reload
 ```
 
-## Manual review note
+In another Git Bash:
 
-The 12-ticket live review found one incorrect tool decision: `TP-1004` (“Wrong item received”) was classified correctly as shipping, but the model also called `check_refund_eligibility` even though the customer did not explicitly ask for refund eligibility. The system prompt and refund tool description were tightened to use eligibility only for explicit eligibility questions and not for wrong-item complaints, refund status, or shipping questions. The affected ticket was rerun and verified to call classification only, with no refund eligibility tool.
+```bash
+cd "/d/SKILLME TASKS/TicketPilot/TicketPilot"
+source .venv/Scripts/activate
+python -m pytest
+python -m app.week2_runner > week3_output.json
+python -c "import json; d=json.load(open('week3_output.json')); print([(x['ticket_id'], [c['name'] for c in x['tool_calls']], len(x['policy_evidence'])) for x in d])"
+```

@@ -1,0 +1,7 @@
+Demo Company Escalation Policy
+
+Support agents may escalate a request to a human specialist when the knowledge base does not contain enough evidence, when a refund or cancellation decision requires approval, or when a carrier trace is needed. An escalation is not complete until a support system records it.
+
+The demo company does not promise that an escalation will resolve a request. Urgent safety or fraud concerns should be routed immediately. Other escalation requests are reviewed within 2 business days.
+
+If the knowledge base cannot confirm a requested policy, the support reply must say that the policy cannot be confirmed. The agent must not invent a deadline, condition, promise, or citation.
