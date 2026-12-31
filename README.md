@@ -156,7 +156,6 @@ python -m pytest tests/test_rag.py tests/test_tools.py tests/test_agent.py -v
 ```
 
 RAG tests cover chunking, cache reuse, cosine similarity, retrieval, source attribution, policy retrieval before drafting, unknown-policy cannot-confirm behavior, and Week 2 agent/tool regressions.
-
 ## Sample output
 
 ```json
@@ -182,6 +181,26 @@ RAG tests cover chunking, cache reuse, cosine similarity, retrieval, source attr
 ```
 
 Exact tool calls and model wording vary. The live Week 3 sample run must be inspected for at least three refund/shipping/policy-related tickets.
+
+## Examples
+
+| Question | Expected (wording varies) |
+|---|---|
+| Where is my order A123? | Shipped, expected 2026-12-26 |
+| Has order B456 been delivered? | Yes, delivered |
+| Status of Z999? | Order not found |
+
+## Internship
+
+This project was built during the remote [AI engineer internship](https://www.skill-me-intern.in/internships/ai-engineer?utm_source=github&utm_medium=readme) at [SkillMe](https://www.skill-me-intern.in/?utm_source=github&utm_medium=readme). Each weekly milestone was reviewed and approved by the SkillMe team.
+
+[![SkillMe AI engineer internship](https://img.shields.io/static/v1?label=SkillMe&message=AI%20engineer%20internship&color=4f46e5)](https://www.skill-me-intern.in/portfolio.html?student_id=3419)
+
+Verified Proof of Work: https://www.skill-me-intern.in/portfolio.html?student_id=3419
+
+## Security
+
+The key stays in `.env` (ignored by Git) and is never sent to the browser. Data is fictional. There is no authentication, so do not deploy with real customer data.
 
 ## Exact Git Bash commands
 
